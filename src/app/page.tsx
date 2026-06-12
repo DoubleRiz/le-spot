@@ -29,7 +29,6 @@ type SearchParams = {
   type?: string;
   format?: string;
 };
-
 // La fonction est async car on fait des appels réseau (await supabase...).
 // En Next.js, un Server Component PEUT être async — c'est même courant.
 export default async function PlanningPage({
@@ -70,7 +69,7 @@ export default async function PlanningPage({
     .from("courts")
     .select("*")           // toutes les colonnes
     .eq("is_active", true) // WHERE is_active = true
-    .order("name", { ascending: false });
+    .order("name", { ascending: true });
 
   // On applique les filtres seulement s'ils sont présents dans l'URL.
   if (type) courtsQuery = courtsQuery.eq("type", type);
@@ -88,11 +87,11 @@ export default async function PlanningPage({
 
   const { data: bookings } = courtIds.length
     ? await supabase
-        .from("bookings")
-        .select("id, court_id, start_hour, user_id, status") // seulement les colonnes utiles
-        .eq("date", date)            // WHERE date = '2026-06-11'
-        .eq("status", "confirmee")   // AND status = 'confirmee'
-        .in("court_id", courtIds)    // AND court_id IN (1, 2, 3)
+      .from("bookings")
+      .select("id, court_id, start_hour, user_id, status") // seulement les colonnes utiles
+      .eq("date", date)            // WHERE date = '2026-06-11'
+      .eq("status", "confirmee")   // AND status = 'confirmee'
+      .in("court_id", courtIds)    // AND court_id IN (1, 2, 3)
     : { data: [] }; // si aucun terrain visible → pas besoin de requêter
 
   // ── Assemblage : on associe chaque terrain à ses réservations du jour ────────

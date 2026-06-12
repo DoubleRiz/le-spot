@@ -62,6 +62,7 @@ export function DayView({
                 </CardTitle>
                 {/* TYPE_LABEL[court.type] → ex. "Intérieur" pour "indoor" */}
                 <Badge variant="secondary">{TYPE_LABEL[court.type]}</Badge>
+                <Badge variant="outline">{court.hourly_price}€/h</Badge>
                 <Badge variant="outline">{FORMAT_LABEL[court.format]}</Badge>
               </div>
             </CardHeader>
