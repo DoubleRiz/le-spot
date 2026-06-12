@@ -15,6 +15,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth-guards";
+import { bookingSchema } from "@/lib/schemas";
 
 // BookingResult — ce que renvoie createBooking.
 // ok: true  = réservation créée
@@ -23,52 +24,34 @@ export type BookingResult = { ok: boolean; error: string | null };
 
 // createBooking — crée une réservation pour l'utilisateur connecté.
 //
-// ⚠️ VERSION NAÏVE INTENTIONNELLE :
-//   1. Aucune vérification de date passée ou d'heure hors-plage.
-//   2. Aucune garde anti double-booking : deux réservations sur le même
-//      créneau (court_id + date + start_hour) seront acceptées.
-// Ces failles seront corrigées en J5-J6.
+// src/app/actions/bookings.ts (extrait corrigé)
+
 export async function createBooking(
   _prevState: BookingResult,
   formData: FormData,
 ): Promise<BookingResult> {
-  const supabase = await createClient();
+  const user = await requireUser();      // garde du chapitre 5
 
-  // On récupère l'utilisateur connecté depuis la session (cookie).
-  // Si personne n'est connecté, user sera null.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    // L'action retourne une erreur — le composant l'affichera via toast.
-    return { ok: false, error: "Tu dois être connecté pour réserver." };
+  // 1. On valide AVANT tout. Object.fromEntries transforme le FormData en objet.
+  const parsed = bookingSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, error: "Données de réservation invalides." };
   }
 
-  // Number() convertit la chaîne du champ caché en nombre entier.
-  // formData.get("court_id") renvoie toujours une chaîne (ou null).
-  const court_id = Number(formData.get("court_id"));
-  const date = String(formData.get("date"));
-  const start_hour = Number(formData.get("start_hour"));
+  // 2. parsed.data est propre ET bien typé : court_id et start_hour sont des
+  //    nombres, date est une chaîne validée. Plus aucun Number() à la main.
+  const { court_id, date, start_hour } = parsed.data;
 
-  // INSERT dans Supabase — équivalent de l'opération "Créer un enregistrement"
-  // dans Airtable ou Make.
-  // user_id est rempli côté serveur (pas depuis le formulaire) pour éviter
-  // qu'un utilisateur puisse créer une réservation au nom de quelqu'un d'autre.
+  const supabase = await createClient();
   const { error } = await supabase.from("bookings").insert({
     court_id,
-    user_id: user.id, // on fait confiance à la session, pas au formulaire
+    user_id: user.id,   // toujours la session, jamais le formulaire
     date,
     start_hour,
-    // status = "confirmee" par défaut (valeur par défaut dans la base)
   });
 
-  if (error) {
-    return { ok: false, error: error.message };
-  }
+  if (error) return { ok: false, error: error.message };
 
-  // On invalide le cache des pages concernées pour forcer un rechargement
-  // des données (le nouveau créneau apparaît comme "pris" immédiatement).
   revalidatePath("/");
   revalidatePath("/mes-reservations");
   return { ok: true, error: null };
