@@ -18,11 +18,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/auth-guards";
 
 // createCourt — ajoute un nouveau terrain
 export async function createCourt(formData: FormData): Promise<void> {
+  await requireAdmin();
   const supabase = await createClient();
-
   // formData.get() renvoie une chaîne pour les <input> et <select>,
   // "on" pour une <input type="checkbox"> cochée, null si non cochée.
   await supabase.from("courts").insert({
@@ -45,6 +46,7 @@ export async function createCourt(formData: FormData): Promise<void> {
 
 // updateCourt — modifie un terrain existant
 export async function updateCourt(formData: FormData): Promise<void> {
+  await requireAdmin();
   const supabase = await createClient();
 
   // L'id vient d'un champ caché <input type="hidden" name="id" value={court.id} />
@@ -69,14 +71,13 @@ export async function updateCourt(formData: FormData): Promise<void> {
 // deleteCourt — supprime un terrain
 // La suppression est en CASCADE dans la base (voir migration SQL) :
 // supprimer un terrain supprime aussi toutes ses réservations associées.
-export async function deleteCourt(formData: FormData): Promise<void> {
-  const supabase = await createClient();
+// src/app/actions/courts.ts (extrait corrigé)
 
+export async function deleteCourt(formData: FormData): Promise<void> {
+  await requireAdmin();                   // ← la porte, une seule ligne
+  const supabase = await createClient();
   const id = Number(formData.get("id"));
   await supabase.from("courts").delete().eq("id", id);
-
   revalidatePath("/admin");
   revalidatePath("/");
-  // Pas de redirect ici : on reste sur /admin, la liste se met à jour automatiquement
-  // grâce à revalidatePath qui force Next.js à recharger les données de la page.
 }

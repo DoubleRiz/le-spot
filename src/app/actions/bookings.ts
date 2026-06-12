@@ -14,6 +14,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/auth-guards";
 
 // BookingResult — ce que renvoie createBooking.
 // ok: true  = réservation créée
@@ -75,18 +76,18 @@ export async function createBooking(
 
 // cancelBooking — annule une réservation (passe son status à "annulee").
 //
-// ⚠️ VERSION NAÏVE INTENTIONNELLE :
-//   On ne vérifie PAS que la réservation appartient à l'utilisateur courant.
-//   N'importe quel compte connecté peut annuler n'importe quelle réservation
-//   en envoyant l'id correct. Faille à corriger en J5-J6.
-export async function cancelBooking(formData: FormData): Promise<void> {
-  const supabase = await createClient();
+// src/app/actions/bookings.ts (extrait corrigé)
 
+export async function cancelBooking(formData: FormData): Promise<void> {
+  const user = await requireUser();      // 1. connecté ?
+  const supabase = await createClient();
   const id = Number(formData.get("id"));
 
-  // UPDATE — on change le status au lieu de supprimer la ligne.
-  // Cela garde un historique des réservations annulées.
-  await supabase.from("bookings").update({ status: "annulee" }).eq("id", id);
+  await supabase
+    .from("bookings")
+    .update({ status: "annulee" })
+    .eq("id", id)
+    .eq("user_id", user.id);             // 2. ET la réservation est la sienne
 
   revalidatePath("/");
   revalidatePath("/mes-reservations");
